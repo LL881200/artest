@@ -1,0 +1,202 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>AR.js 手势交互演示</title>
+    <!-- 引入 A-Frame -->
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <!-- 引入 AR.js -->
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    <!-- 引入手势处理库 arjs-gestures (基于 hammer.js) -->
+    <script src="https://unpkg.com/hammerjs@2.0.8/hammer.js"></script>
+    <script src="https://raw.githack.com/fcor/arjs-gestures/master/dist/gesture-handler.js"></script>
+    
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        /* 加载提示 */
+        #loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            flex-direction: column;
+            transition: opacity 0.5s;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid #fff;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* 操作指引 */
+        #ui-layer {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            pointer-events: none;
+            z-index: 100;
+            text-align: center;
+            backdrop-filter: blur(5px);
+        }
+        /* 标记物下载按钮 */
+        #marker-download {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #07c160;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            z-index: 100;
+            font-size: 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 加载界面 -->
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <p>正在启动摄像头...</p>
+        <p style="font-size: 12px; color: #ccc;">请允许相机权限以体验AR</p>
+    </div>
+
+    <!-- UI 指引层 -->
+    <div id="ui-layer">
+        👆 双指捏合缩放 | 🔄 单指滑动旋转
+    </div>
+
+    <!-- 标记物下载按钮 -->
+    <button id="marker-download" onclick="downloadMarker()">下载 Hiro 标记图</button>
+
+    <!-- AR 场景 -->
+    <!-- embedded: 嵌入模式, arjs: 启用AR.js, sourceType: webcam, debugUIEnabled: false 隐藏调试信息 -->
+    <a-scene 
+        embedded 
+        arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono_and_matrix; matrixCodeType: 3x3;"
+        renderer="logarithmicDepthBuffer: true; antialias: true; alpha: true"
+        vr-mode-ui="enabled: false"
+        gesture-detector
+        id="scene"
+    >
+        <!-- 资产管理系统 -->
+        <a-assets>
+            <!-- 这里可以使用外部模型，为了演示稳定性，使用A-Frame内置几何体组合成一个科技感模型 -->
+            <img id="texture-grid" src="https://picsum.photos/200/200?grayscale&blur=2" alt="网格纹理" crossorigin="anonymous">
+        </a-assets>
+
+        <!-- 摄像机 -->
+        <a-entity camera></a-entity>
+
+        <!-- 标记物识别 (Hiro Marker) -->
+        <a-marker preset="hiro" id="hiro-marker">
+            
+            <!-- 3D 模型容器，添加 gesture-handler 组件以支持手势 -->
+            <!-- rotationFactor: 旋转灵敏度, minScale/maxScale: 缩放范围 -->
+            <a-entity 
+                id="model-container"
+                position="0 0 0" 
+                scale="1 1 1"
+                gesture-handler="rotationFactor: 2; minScale: 0.5; maxScale: 3;"
+            >
+                <!-- 核心立方体 -->
+                <a-box 
+                    position="0 0.5 0" 
+                    material="color: #4CC3D9; roughness: 0.5; metalness: 0.8"
+                    animation="property: rotation; to: 0 360 0; loop: true; dur: 10000; easing: linear"
+                ></a-box>
+                
+                <!-- 环绕环 -->
+                <a-torus 
+                    radius="0.8" 
+                    radius-tubular="0.05" 
+                    rotation="90 0 0" 
+                    material="color: #EF2D5E; wireframe: true"
+                    animation="property: rotation; to: 90 360 0; loop: true; dur: 5000; easing: linear"
+                ></a-torus>
+
+                <!-- 底部平台 -->
+                <a-cylinder 
+                    position="0 0.1 0" 
+                    radius="1.2" 
+                    height="0.1" 
+                    material="color: #FFC65D; opacity: 0.8; transparent: true"
+                ></a-cylinder>
+                
+                <!-- 浮动文字标签 -->
+                <a-text 
+                    value="Hello AR" 
+                    align="center" 
+                    position="0 1.5 0" 
+                    color="#FFF" 
+                    scale="1.5 1.5 1.5"
+                    look-at="[camera]"
+                ></a-text>
+            </a-entity>
+
+        </a-marker>
+    </a-scene>
+
+    <script>
+        // 页面加载完成后隐藏加载层
+        window.addEventListener('load', () => {
+            const loading = document.getElementById('loading-overlay');
+            // 延迟一点确保摄像头初始化
+            setTimeout(() => {
+                loading.style.opacity = '0';
+                setTimeout(() => {
+                    loading.style.display = 'none';
+                }, 500);
+            }, 1500);
+        });
+
+        // 下载 Hiro 标记物的功能
+        function downloadMarker() {
+            // Hiro 标记物的标准图片 URL
+            const markerUrl = 'https://raw.githubusercontent.com/AR-js-org/AR.js/master/data/images/hiro.png';
+            const link = document.createElement('a');
+            link.href = markerUrl;
+            link.download = 'hiro_marker.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            alert('标记物已下载！请打印或在另一台设备上显示此图片，然后用手机摄像头对准它。');
+        }
+
+        // 监听模型点击事件（可选扩展）
+        document.querySelector('#model-container').addEventListener('click', function () {
+            console.log('模型被点击');
+            // 可以在这里添加点击反馈动画
+        });
+    </script>
+</body>
+</html>
